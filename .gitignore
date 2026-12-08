@@ -1,0 +1,72 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Dependencies & package manager
+npm-cache/
+.pnpm-store/
+
+# Build & test
+build/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.lcov
+
+# Cache
+.cache/
+.vite/
+.vite-temp/
+.temp/
+.tmp/
+.eslintcache
+.oxlintcache
+.turbo/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+
+# Deployment
+.vercel/
+.netlify/
+.sass-cache/
+
+# OS / local workspace
+Thumbs.db
+desktop.ini
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
