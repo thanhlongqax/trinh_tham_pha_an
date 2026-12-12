@@ -2,21 +2,21 @@ export function initCase02() {
   
       /* ================= IMAGE RESOLVER WITH SMART FALLBACKS ================= */
       const IMAGE_SOURCES = {
-        bg_villa: ["bg2_villa_2.png", "bg2_villa.png"],
-        char_triet: ["char2_triet_2.png", "char2_triet.png"],
-        char_nam: ["char2_nam_2.png", "char2_nam.png"],
-        char_thao: ["char2_thao_2.png", "char2_thao.png"],
-        char_bao: ["char2_bao_2.png", "char2_bao.png"],
-        char_bich: ["char2_bich_2.png", "char2_bich.png"],
-        cam_hallway: ["cam2_hallway_2.png", "cam2_hallway.png"],
-        cam_basement: ["cam2_basement_2.png", "cam2_basement.png"],
-        cam_stairs: ["cam2_stairs_bich_2.png", "cam2_stairs_bich.png"],
-        cam_tea: ["cam2_tea_bich_2.png", "cam2_tea_bich.png"],
-        photo_study: ["photo2_study.png"],
-        photo_generator: ["photo2_generator.png"],
-        photo_vial: ["photo2_vial.png"],
-        photo_vent: ["photo2_vent.png", "photo2_study.png"],
-        photo_will: ["photo2_will.png", "photo2_study.png"]
+        bg_villa: ["/case2/bg2_villa_2.png", "/case2/bg2_villa.png"],
+        char_triet: ["/case2/char2_triet_2.png", "/case2/char2_triet.png"],
+        char_nam: ["/case2/char2_nam_2.png", "/case2/char2_nam.png"],
+        char_thao: ["/case2/char2_thao_2.png", "/case2/char2_thao.png"],
+        char_bao: ["/case2/char2_bao_2.png", "/case2/char2_bao.png"],
+        char_bich: ["/case2/char2_bich_2.png", "/case2/char2_bich.png"],
+        cam_hallway: ["/case2/cam2_hallway_2.png", "/case2/cam2_hallway.png"],
+        cam_basement: ["/case2/cam2_basement_2.png", "/case2/cam2_basement.png"],
+        cam_stairs: ["/case2/cam2_stairs_bich_2.png", "/case2/cam2_stairs_bich.png"],
+        cam_tea: ["/case2/cam2_tea_bich_2.png", "/case2/cam2_tea_bich.png"],
+        photo_study: ["/case2/photo2_study.png"],
+        photo_generator: ["/case2/photo2_generator.png"],
+        photo_vial: ["/case2/photo2_vial.png"],
+        photo_vent: ["/case2/photo2_vent.png", "/case2/photo2_study.png"],
+        photo_will: ["/case2/photo2_will.png", "/case2/photo2_study.png"]
       };
   
       function makeFallbackDataURI(label, sub) {
@@ -51,15 +51,13 @@ export function initCase02() {
         enabled: true,
         gender: "male", // "male" | "female"
         ringTimer: null,
-        tensionNodes: null,
         ttsAudio: null,
         ttsQueueToken: 0,
-        musicMaster: null,
-        musicNodes: [],
-        musicTimers: [],
+        musicAudio: null,
+        sfxAudio: null,
         musicScene: null,
-        musicStep: 0,
-        musicBaseVolume: 0.032,
+        musicBaseVolume: 0.55,
+        musicDuckVolume: 0.16,
         musicDucked: false,
   
         ensureCtx() {
@@ -149,6 +147,7 @@ export function initCase02() {
           if (!chunks.length) return;
 
           this.duckMusic(true);
+          this.resumeMusic();
           const nativeVoice = this.pickNativeVietnameseVoice();
           if (nativeVoice) {
             let i = 0;
@@ -214,14 +213,9 @@ export function initCase02() {
 
         duckMusic(ducked) {
           this.musicDucked = ducked;
-          if (!this.musicMaster || !this.ctx) return;
-          const now = this.ctx.currentTime;
-          const target = this.musicBaseVolume * (ducked ? 0.38 : 1);
-          try {
-            this.musicMaster.gain.cancelScheduledValues(now);
-            this.musicMaster.gain.setValueAtTime(this.musicMaster.gain.value, now);
-            this.musicMaster.gain.linearRampToValueAtTime(target, now + 0.12);
-          } catch {}
+          if (!this.musicAudio) return;
+          const target = ducked ? this.musicDuckVolume : this.musicBaseVolume;
+          try { this.musicAudio.volume = Math.max(0, Math.min(1, target)); } catch {}
         },
   
         startRinging() {
@@ -309,114 +303,49 @@ export function initCase02() {
         },
   
         startMusic(scene = "investigation") {
-          const wasDucked = this.musicDucked;
           this.stopMusic();
-          this.musicDucked = wasDucked;
           if (!this.enabled) return;
-          this.ensureCtx();
-          if (!this.ctx) return;
 
-          const ctx = this.ctx;
-          const answerMode = scene === "answer";
-          this.musicScene = scene;
-          this.musicStep = 0;
-          this.musicBaseVolume = answerMode ? 0.052 : 0.032;
-
-          const master = ctx.createGain();
-          const filter = ctx.createBiquadFilter();
-          master.gain.setValueAtTime(this.musicBaseVolume * (this.musicDucked ? 0.38 : 1), ctx.currentTime);
-          filter.type = "lowpass";
-          filter.frequency.setValueAtTime(answerMode ? 1500 : 950, ctx.currentTime);
-          filter.Q.setValueAtTime(0.7, ctx.currentTime);
-          master.connect(filter);
-          filter.connect(ctx.destination);
-          this.musicMaster = master;
-          this.musicNodes.push(filter);
-
-          const schedule = () => this.scheduleMusicStep(scene);
-          schedule();
-          this.musicTimers.push(setInterval(schedule, answerMode ? 520 : 980));
-        },
-
-        scheduleMusicStep(scene = "investigation") {
-          if (!this.enabled || !this.ctx || !this.musicMaster) return;
-          const t = this.ctx.currentTime + 0.025;
-          const step = this.musicStep;
-          this.musicStep += 1;
-
-          if (scene === "answer") {
-            const roots = [110, 116.54, 123.47, 103.83, 110, 98, 103.83, 116.54];
-            const root = roots[step % roots.length];
-            const lead = [root * 2, root * 2.067, root * 2.4, root * 2.667, root * 3, root * 2.4, root * 2.067, root * 1.5];
-            if (step % 4 === 0) this.playMusicTone(root / 2, 0.78, "sine", 0.12, t);
-            if (step % 2 === 0) this.playMusicTone(root, 0.3, "triangle", 0.055, t);
-            this.playMusicTone(lead[step % lead.length], 0.19, "triangle", 0.045, t + (step % 2 ? 0.08 : 0));
-            if (step % 8 === 7) this.playMusicTone(root * 4, 0.26, "sine", 0.04, t + 0.12);
-            return;
-          }
-
-          const roots = [55, 49, 51.91, 55, 49, 43.65, 51.91, 55];
-          const root = roots[step % roots.length];
-          const arpeggio = [root * 4, root * 4.756, root * 4.899, root * 6, root * 5.04, root * 4.756, root * 4.899, root * 3];
-          if (step % 4 === 0) this.playMusicTone(root, 0.82, "sine", 0.12, t);
-          if (step % 4 === 2) this.playMusicTone(root * 2, 0.34, "triangle", 0.05, t);
-          this.playMusicTone(arpeggio[step % arpeggio.length], 0.25, "triangle", 0.035, t + (step % 3 ? 0.07 : 0));
-          if (step % 8 === 7) this.playMusicTone(root * 8, 0.22, "sine", 0.03, t + 0.1);
-        },
-
-        playMusicTone(freq, duration = 0.25, type = "triangle", volume = 0.06, startTime = null, freqEnd = null) {
-          if (!this.ctx || !this.musicMaster) return;
-          const start = startTime || this.ctx.currentTime + 0.015;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, start);
-          if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, start + duration);
-          gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.linearRampToValueAtTime(volume, start + 0.018);
-          gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-          osc.connect(gain);
-          gain.connect(this.musicMaster);
-          osc.start(start);
-          osc.stop(start + duration + 0.04);
-          this.musicNodes.push(osc, gain);
-          osc.onended = () => {
-            try { osc.disconnect(); } catch {}
-            try { gain.disconnect(); } catch {}
-            this.removeMusicNode(osc);
-            this.removeMusicNode(gain);
+          const scenes = {
+            intro: { src: "/music/bgm_intro.mp3", volume: 0.55, duckVolume: 0.16, loop: true },
+            investigation: { src: "/music/bgm_investigation.mp3", volume: 0.38, duckVolume: 0.15, loop: true },
+            answer: { src: "/music/bgm_verdict.mp3", volume: 0.50, duckVolume: 0.19, loop: true },
+            ending: { src: "/music/bgm_ending.mp3", volume: 0.55, duckVolume: 0.21, loop: true }
           };
-          return osc;
+          const config = scenes[scene] || scenes.investigation;
+          const audio = new Audio(config.src);
+          audio.loop = config.loop;
+          audio.preload = "auto";
+          audio.volume = this.musicDucked ? config.duckVolume : config.volume;
+          audio.setAttribute("aria-label", `Music ${scene}`);
+
+          this.musicAudio = audio;
+          this.musicScene = scene;
+          this.musicBaseVolume = config.volume;
+          this.musicDuckVolume = config.duckVolume;
+          audio.play().catch(() => {});
         },
 
-        removeMusicNode(node) {
-          const i = this.musicNodes.indexOf(node);
-          if (i !== -1) this.musicNodes.splice(i, 1);
+        resumeMusic() {
+          if (!this.enabled || !this.musicAudio) return;
+          this.musicAudio.play().catch(() => {});
         },
 
         stopMusic() {
-          for (const timer of this.musicTimers) clearInterval(timer);
-          this.musicTimers = [];
-          for (const node of [...this.musicNodes]) {
-            if (typeof node.stop === "function") {
-              try { node.stop(); } catch {}
-            }
-            try { node.disconnect(); } catch {}
+          if (this.musicAudio) {
+            try {
+              this.musicAudio.pause();
+              this.musicAudio.currentTime = 0;
+              this.musicAudio.src = "";
+            } catch {}
+            this.musicAudio = null;
           }
-          this.musicNodes = [];
-          if (this.musicMaster) {
-            try { this.musicMaster.disconnect(); } catch {}
-          }
-          this.musicMaster = null;
           this.musicScene = null;
-          this.musicStep = 0;
           this.musicDucked = false;
-          if (this.tensionNodes) {
-            try { this.tensionNodes.drone.stop(); } catch {}
-            clearInterval(this.tensionNodes.beatTimer);
-            this.tensionNodes = null;
-          }
         },
+
+        startIntroMusic() { return this.startMusic("intro"); },
+        startEndingMusic() { return this.startMusic("ending"); },
 
         startTensionAmbience() {
           return this.startMusic("answer");
@@ -436,46 +365,27 @@ export function initCase02() {
 
         playMusicStinger(kind = "correct") {
           if (!this.enabled) return;
-          this.ensureCtx();
-          if (!this.ctx) return;
-          const ctx = this.ctx;
-          const correct = kind === "correct";
-          const output = ctx.createGain();
-          output.gain.setValueAtTime(correct ? 0.34 : 0.28, ctx.currentTime);
-          output.connect(ctx.destination);
-          this.musicNodes.push(output);
+          this.stopSfx();
 
-          const start = ctx.currentTime + 0.025;
-          const notes = correct
-            ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
-            : [196, 184.99, 174.61, 164.81, 146.83];
-          notes.forEach((freq, i) => {
-            const noteStart = start + i * (correct ? 0.09 : 0.12);
-            const duration = i === notes.length - 1 ? 0.46 : 0.2;
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = correct ? "triangle" : "sawtooth";
-            osc.frequency.setValueAtTime(freq, noteStart);
-            if (!correct && i === notes.length - 1) osc.frequency.exponentialRampToValueAtTime(92.5, noteStart + duration);
-            gain.gain.setValueAtTime(0.0001, noteStart);
-            gain.gain.linearRampToValueAtTime(correct ? 0.16 : 0.12, noteStart + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration);
-            osc.connect(gain);
-            gain.connect(output);
-            osc.start(noteStart);
-            osc.stop(noteStart + duration + 0.04);
-            this.musicNodes.push(osc, gain);
-            osc.onended = () => {
-              try { osc.disconnect(); } catch {}
-              try { gain.disconnect(); } catch {}
-              this.removeMusicNode(osc);
-              this.removeMusicNode(gain);
-              if (i === notes.length - 1) {
-                try { output.disconnect(); } catch {}
-                this.removeMusicNode(output);
-              }
-            };
-          });
+          const correct = kind === "correct";
+          const sfx = new Audio(correct ? "/music/sfx_stage_clear.mp3" : "/music/sfx_stage_fail.mp3");
+          sfx.preload = "auto";
+          sfx.loop = false;
+          sfx.volume = 0.85;
+          this.sfxAudio = sfx;
+          sfx.onended = () => { if (this.sfxAudio === sfx) this.sfxAudio = null; };
+          sfx.onerror = () => { if (this.sfxAudio === sfx) this.sfxAudio = null; };
+          sfx.play().catch(() => { if (this.sfxAudio === sfx) this.sfxAudio = null; });
+        },
+
+        stopSfx() {
+          if (!this.sfxAudio) return;
+          try {
+            this.sfxAudio.pause();
+            this.sfxAudio.currentTime = 0;
+            this.sfxAudio.src = "";
+          } catch {}
+          this.sfxAudio = null;
         }
       };
   
@@ -495,7 +405,7 @@ export function initCase02() {
           x: 90, y: 64, rot: -1.8,
           cccd: "068061002914",
           job: "Doanh nhân ngành gỗ & bất động sản nghỉ dưỡng",
-          bio: "Tử vong trong thư phòng tầng 2 biệt thự đồi thông số 18 lúc 22:40 đêm 21/04/2025, cửa gỗ chốt trong. Mặt kính đồng hồ để bàn vỡ kẹt kim ở 22:40. Có thói quen uống trà ô long nóng lúc 22:00 trước khi đọc tài liệu."
+          bio: "Tử vong trong thư phòng tầng 2 biệt thự đồi thông số 18 lúc 22:40 đêm 21/04/2025, cửa gỗ chốt trong. Mặt kính đồng hồ để bàn vỡ kẹt kim ở 22:40. Trà tử sa nóng lúc 22:05; nội dung bản thảo di chúc và các khoản lỗ kiểm tra trong ngày đang được đối chiếu."
         },
         {
           id: "char_nam",
@@ -507,7 +417,7 @@ export function initCase02() {
           x: 272, y: 58, rot: 1.4,
           cccd: "068089004127",
           job: "Giám đốc điều hành công ty nội thất",
-          bio: "23:15 gõ cửa thư phòng gọi bố xuống ăn khuya nhưng không thấy trả lời nên cùng mọi người phá khóa cửa gỗ. Trước đó mâu thuẫn với bố vì khoản lỗ đầu tư chứng khoán 8 tỷ đồng."
+          bio: "23:15 gõ cửa thư phòng gọi bố xuống ăn khuya nhưng không thấy trả lời nên cùng mọi người phá khóa cửa gỗ. Trước đó có mâu thuẫn với bố về khoản lỗ đầu tư chứng khoán 6,2 tỷ đồng."
         },
         {
           id: "char_thao",
@@ -531,7 +441,7 @@ export function initCase02() {
           x: 636, y: 60, rot: 1.6,
           cccd: "068080001855",
           job: "Quản gia biệt thự 12 năm",
-          bio: "21:48 xuống tầng hầm châm dầu cho máy phát điện dự phòng khi điện lưới chập chờn do mưa bão, sau đó về phòng bảo vệ ngoài sân ngủ đến 23:15."
+          bio: "21:48 xuống tầng hầm châm dầu cho máy phát điện dự phòng khi điện lưới chập chờn do mưa bão, rời hầm lúc 21:54; sau đó ở phòng bảo vệ ngoài sân ngủ."
         },
         {
           id: "char_bich",
@@ -543,7 +453,7 @@ export function initCase02() {
           x: 818, y: 66, rot: -1.5,
           cccd: "068177009402",
           job: "Bác sĩ nội khoa · Phụ trách sức khỏe ông Triết",
-          bio: "Được ông Triết ủy quyền quản lý Quỹ từ thiện Đồi Thông trị giá 45 tỷ đồng. Đêm 21/04 ở lại biệt thự theo dõi huyết áp cho nạn nhân; là người trực tiếp pha trà lúc 22:02 và mang theo túi dụng cụ y tế."
+          bio: "Được ông Triết ủy quyền quản lý Quỹ từ thiện Đồi Thông trị giá 45 tỷ đồng. Đêm 21/04 ở lại biệt thự theo dõi huyết áp; trực tiếp pha trà lúc 22:02 và mang ống dẫn khí xuống hầm lúc 22:36."
         }
       ];
   
@@ -636,7 +546,7 @@ export function initCase02() {
             id: "hs02",
             code: "HS-02",
             title: "Biên bản lấy lời khai",
-            countLabel: "2 tài liệu",
+            countLabel: "4 tài liệu",
             evidence: [
               {
                 id: "ev_stmt_bich",
@@ -644,29 +554,72 @@ export function initCase02() {
                 title: "Lời khai BS. Phạm Ngọc Bích",
                 kind: "doc",
                 x: 862, y: 296, rot: -1.3,
-                tooltip: "BL-03 · BS. Bích khai không xuống hầm và chỉ rót trà thảo mộc cho nạn nhân (Có điểm mâu thuẫn!)",
+                tooltip: "BL-03 · Biên bản riêng của BS. Bích; khai không xuống hầm và chỉ pha trà thường (Có điểm mâu thuẫn)",
                 renderModal: () => renderStatementBich()
               },
               {
-                id: "ev_stmt_others",
+                id: "ev_stmt_bao",
                 code: "BL-04",
-                title: "Lời khai Gia Bảo, Hoàng Nam & Thảo",
+                title: "Lời khai Trần Gia Bảo",
                 kind: "doc",
-                x: 1054, y: 302, rot: 1.1,
-                tooltip: "BL-04 · Lời khai xác nhận mốc thời gian của quản gia Bảo và vợ chồng Hoàng Nam",
+                x: 930, y: 302, rot: 0.8,
+                tooltip: "BL-04 · Biên bản riêng của quản gia Bảo; không thấy ai nối ống hoặc dán băng trên cổ xả",
                 renderModal: () => renderLegalDoc({
                   org1: "CÔNG AN TỈNH LÂM ĐỒNG",
                   org2: "TỔ ĐIỀU TRA HÌNH SỰ",
-                  title: "TRÍCH LỤC LỜI KHAI CÁC ĐƯƠNG SỰ LIÊN QUAN",
-                  ref: "Tổng hợp biên bản số 05, 06, 07/BB-LK · Ngày 22/04/2025",
+                  title: "BIÊN BẢN GHI LỜI KHAI",
+                  ref: "Số: 04/BB-LK · Lập hồi 01:05 ngày 22/04/2025 · Người khai riêng: Trần Gia Bảo",
                   bodyHTML: `
-                    <p><strong>1. Trần Gia Bảo (Quản gia · 45 tuổi):</strong> "Khoảng 21:48 điện lưới chập chờn do mưa bão nên tôi xuống hầm châm thêm dầu vào máy phát điện dự phòng, bật chế độ chờ rồi khóa cửa hầm ra phòng bảo vệ ngoài sân ngủ lúc 21:55. Tôi không hề nối ống hay dán băng keo lên cổ xả."</p>
-                    <p><strong>2. Đặng Hoàng Nam (Con trai · 36 tuổi):</strong> "22:00 tôi lên phòng ngủ tầng 2 lấy tài liệu rồi xuống phòng ăn tầng 1 với vợ. Tới 23:15 tôi quay lên gõ cửa thư phòng mời bố ăn khuya nhưng gọi mãi không ai thưa, nhìn qua khe cửa thấy khói mờ nên hô hoán phá cửa."</p>
-                    <p><strong>3. Vũ Thanh Thảo (Con dâu · 33 tuổi):</strong> "Từ 21:40 đến 23:10 tôi ở suốt dưới bếp và phòng ăn tầng 1. Tôi thấy bác sĩ Bích xách túi y tế lên pha trà cho bố lúc 22:00, sau đó khoảng 22:35 bác sĩ Bích đi về phía cầu thang xuống hầm."</p>
+                    <p><strong>Người khai:</strong> Trần Gia Bảo · 45 tuổi · Quản gia kiêm kỹ thuật.</p>
+                    <p>"Khoảng 21:48 điện lưới chập chờn do mưa bão nên tôi xuống hầm châm thêm dầu vào máy phát điện dự phòng, bật chế độ chờ rồi khóa cửa hầm ra phòng bảo vệ ngoài sân ngủ. Tôi rời hầm lúc 21:54. Tôi không hề nối ống hay dán băng keo lên cổ xả."</p>
                   `,
-                  sig1Role: "Người làm chứng xác nhận",
+                  sig1Role: "Người khai",
+                  sig1Name: "Trần Gia Bảo",
+                  sig2Role: "Điều tra viên ghi biên bản",
+                  sig2Name: "Thượng úy Lê Đăng Khoa"
+                })
+              },
+              {
+                id: "ev_stmt_nam",
+                code: "BL-05",
+                title: "Lời khai Đặng Hoàng Nam",
+                kind: "doc",
+                x: 1080, y: 302, rot: -0.9,
+                tooltip: "BL-05 · Biên bản riêng của Hoàng Nam; nhà bếp, phòng ăn và thư phòng tầng 2",
+                renderModal: () => renderLegalDoc({
+                  org1: "CÔNG AN TỈNH LÂM ĐỒNG",
+                  org2: "TỔ ĐIỀU TRA HÌNH SỰ",
+                  title: "BIÊN BẢN GHI LỜI KHAI",
+                  ref: "Số: 05/BB-LK · Lập hồi 01:10 ngày 22/04/2025 · Người khai riêng: Đặng Hoàng Nam",
+                  bodyHTML: `
+                    <p><strong>Người khai:</strong> Đặng Hoàng Nam · 36 tuổi · Con trai duy nhất.</p>
+                    <p>"22:00 tôi lên phòng ngủ tầng 2 lấy tài liệu rồi xuống phòng ăn tầng 1 với vợ. Tới 23:15 tôi quay lên gõ cửa thư phòng mời bố ăn khuya nhưng không ai thưa; tôi nhìn qua khe cửa thấy khói mờ nên hô hoán phá khóa."</p>
+                  `,
+                  sig1Role: "Người khai",
                   sig1Name: "Đặng Hoàng Nam",
-                  sig2Role: "Điều tra viên ghi lời khai",
+                  sig2Role: "Điều tra viên ghi biên bản",
+                  sig2Name: "Thượng úy Lê Đăng Khoa"
+                })
+              },
+              {
+                id: "ev_stmt_thao",
+                code: "BL-06",
+                title: "Lời khai Vũ Thanh Thảo",
+                kind: "doc",
+                x: 1230, y: 302, rot: 1.1,
+                tooltip: "BL-06 · Biên bản riêng của Thanh Thảo; phòng trà lúc 22:02 và BS. Bích đi xuống hầm lúc 22:36",
+                renderModal: () => renderLegalDoc({
+                  org1: "CÔNG AN TỈNH LÂM ĐỒNG",
+                  org2: "TỔ ĐIỀU TRA HÌNH SỰ",
+                  title: "BIÊN BẢN GHI LỜI KHAI",
+                  ref: "Số: 06/BB-LK · Lập hồi 01:15 ngày 22/04/2025 · Người khai riêng: Vũ Thanh Thảo",
+                  bodyHTML: `
+                    <p><strong>Người khai:</strong> Vũ Thanh Thảo · 33 tuổi · Con dâu.</p>
+                    <p>"Từ 21:40 đến 23:10 tôi ở dưới bếp và phòng ăn tầng 1. Tôi thấy bác sĩ Bích xách túi y tế đến phòng trà lúc 22:00; khoảng 22:02 bác sĩ Bích vào phòng trà pha trà. Khoảng 22:36 bác sĩ Bích đi về phía cầu thang xuống hầm."</p>
+                  `,
+                  sig1Role: "Người khai",
+                  sig1Name: "Vũ Thanh Thảo",
+                  sig2Role: "Điều tra viên ghi biên bản",
                   sig2Name: "Thượng úy Lê Đăng Khoa"
                 })
               }
@@ -675,7 +628,7 @@ export function initCase02() {
           {
             id: "hs03",
             code: "HS-03",
-            title: "Camera NVR-04 & Zalo / Messenger",
+            title: "Camera NVR-04 & Zalo / Facebook Messenger",
             countLabel: "2 hệ thống",
             evidence: [
               {
@@ -685,16 +638,16 @@ export function initCase02() {
                 kind: "nvr",
                 imgKey: "cam_stairs",
                 x: 1246, y: 296, rot: -1.0,
-                tooltip: "NVR-04 · 4 kênh camera hồng ngoại: Ghi hình BS. Bích bỏ thuốc vào ấm trà (22:02) & ôm ống bạc xuống hầm (22:36)",
+                tooltip: "NVR-04 · 4 kênh hồng ngoại: ghi hình ảnh & nhật ký hoạt động; đối chiếu hình ảnh lúc 22:02 và 22:36, không tự nhận diện tên",
                 renderModal: () => renderNVRViewer("grid")
               },
               {
                 id: "ev_social_chat",
                 code: "UFED-02",
-                title: "Tin nhắn Zalo & Messenger",
+                title: "Tin nhắn Zalo & Facebook Messenger",
                 kind: "social",
                 x: 1438, y: 304, rot: 1.4,
-                tooltip: "UFED-02 · Trích xuất Zalo của BS. Bích & Messenger của Hoàng Nam - Thanh Thảo",
+                tooltip: "UFED-02 · Trích xuất tin nhắn; chỉ hiển thị tên Zalo/Facebook nickname, không khẳng định danh tính từ nội dung chat",
                 renderModal: () => renderSocialViewer(0)
               }
             ]
@@ -719,11 +672,11 @@ export function initCase02() {
               },
               {
                 id: "ev_lab_trace",
-                code: "BL-05",
+                code: "BL-07",
                 title: "Giám định vi vết găng tay & AFIS",
                 kind: "doc",
                 x: 410, y: 544, rot: 1.1,
-                tooltip: "BL-05 · Mảnh găng tay Nitrile xanh & vân tay BS. Bích trên cổ xả máy phát điện và lọ thuốc",
+                tooltip: "BL-07 · Mảnh găng tay Nitrile xanh & vân tay BS. Bích trên cổ xả máy phát điện và lọ thuốc",
                 renderModal: () => renderLegalDoc({
                   org1: "VIỆN KHOA HỌC HÌNH SỰ",
                   org2: "PHÒNG GIÁM ĐỊNH HÓA - SINH & ĐƯỜNG VÂN",
@@ -747,11 +700,11 @@ export function initCase02() {
               },
               {
                 id: "ev_secret_will",
-                code: "BL-06",
+                code: "BL-08",
                 title: "Bản thảo Di chúc & Động cơ 45 tỷ",
                 kind: "doc",
                 x: 620, y: 550, rot: -1.4,
-                tooltip: "BL-06 · Ông Triết chuẩn bị ký di chúc tước quyền quản lý Quỹ 45 tỷ của BS. Bích vào sáng 22/04",
+                tooltip: "BL-08 · Ông Triết chuẩn bị ký di chúc tước quyền quản lý Quỹ 45 tỷ của BS. Bích vào sáng 22/04",
                 renderModal: () => renderLegalDoc({
                   org1: "VĂN PHÒNG LUẬT SƯ ĐÀ LẠT",
                   org2: "TRÍCH LỤC TÀI LIỆU THU GIỮ TẠI THƯ PHÒNG",
@@ -815,7 +768,7 @@ export function initCase02() {
           sub: "Chọn một nghi phạm sau khi đối chiếu vi vết găng tay Nitrile xanh, lọ thuốc RX 100 mg và di chúc 45 tỷ.",
           type: "lineup",
           correct: "char_bich",
-          hint: "Đối chiếu Ảnh 2, Ảnh 3 và BL-05: dải băng dính y tế trắng, vụn găng tay Nitrile xanh cháy xém trên cổ xả máy phát điện và lọ thuốc RX 100 mg đều lưu vân tay của BS. Phạm Ngọc Bích.",
+          hint: "Đối chiếu Ảnh 2, Ảnh 3 và BL-07: dải băng dính y tế trắng, vụn găng tay Nitrile xanh cháy xém trên cổ xả máy phát điện và lọ thuốc RX 100 mg đều lưu vân tay của BS. Phạm Ngọc Bích.",
           unlockMsg: "PHÁ ÁN THÀNH CÔNG! Toàn bộ chuỗi chứng cứ vật chất, camera NVR-04 và động cơ biển thủ Quỹ 45 tỷ đã khóa chặt bị can BS. Phạm Ngọc Bích!"
         }
       };
@@ -840,9 +793,9 @@ export function initCase02() {
         const pct = document.getElementById("bootPctText");
         const status = document.getElementById("bootStatusText");
         const steps = [
-          { p: 24, t: "ĐANG NẠP BÚT LỤC HIỆN TRƯỜNG..." },
-          { p: 56, t: "KẾT NỐI ĐẦU GHI CAMERA NVR-04..." },
-          { p: 84, t: "ĐỒNG BỘ GIỌNG BÁO ÁN TIẾNG VIỆT..." },
+          { p: 24, t: "ĐANG NẠP BÚT LỤC HIỆN TRƯỜNG" },
+          { p: 56, t: "KẾT NỐI ĐẦU GHI CAMERA NVR-04" },
+          { p: 84, t: "ĐỒNG BỘ GIỌNG BÁO ÁN TIẾNG VIỆT" },
           { p: 100, t: "SẴN SÀNG" }
         ];
         let idx = 0;
@@ -886,6 +839,7 @@ export function initCase02() {
   
       document.getElementById("btnStartShift").addEventListener("click", () => {
         SoundEngine.ensureCtx();
+        SoundEngine.resumeMusic();
         document.getElementById("phaseShift").style.display = "none";
         document.getElementById("phaseRing").style.display = "flex";
         document.getElementById("introScreen").classList.add("ringing");
@@ -903,8 +857,10 @@ export function initCase02() {
   
       document.getElementById("btnDeclineCall").addEventListener("click", () => {
         SoundEngine.stopRinging();
+        SoundEngine.stopVoice();
         document.getElementById("introScreen").classList.add("hidden");
         centerBoard();
+        SoundEngine.startInvestigationMusic();
       });
   
       document.getElementById("btnReplayVoice").addEventListener("click", () => {
@@ -916,6 +872,7 @@ export function initCase02() {
         SoundEngine.playFoley("paper");
         document.getElementById("introScreen").classList.add("hidden");
         centerBoard();
+        SoundEngine.startInvestigationMusic();
       });
   
       document.getElementById("btnSkipIntro").addEventListener("click", () => {
@@ -923,6 +880,7 @@ export function initCase02() {
         SoundEngine.stopVoice();
         document.getElementById("introScreen").classList.add("hidden");
         centerBoard();
+        SoundEngine.startInvestigationMusic();
       });
   
       document.getElementById("btnReopenCall").addEventListener("click", () => {
@@ -930,6 +888,7 @@ export function initCase02() {
         document.getElementById("phaseShift").style.display = "none";
         document.getElementById("phaseRing").style.display = "none";
         document.getElementById("phaseCall").style.display = "block";
+        SoundEngine.startIntroMusic();
         playCallDialogue();
       });
   
@@ -946,7 +905,7 @@ export function initCase02() {
           ? "Alô, Thượng úy Khoa báo cáo. Hệ thống giọng đọc tiếng Việt đã sẵn sàng phục vụ điều tra."
           : "Alô, Thượng úy Mai Linh báo cáo. Hệ thống giọng đọc tiếng Việt đã sẵn sàng phục vụ điều tra.";
         SoundEngine.speakVietnamese(sample);
-        showToast("Đang phát thử giọng đọc tiếng Việt chuẩn...");
+        showToast("Đang phát thử giọng đọc tiếng Việt chuẩn");
       }
   
       document.getElementById("btnTestVoiceIntro").addEventListener("click", testVietnameseVoice);
@@ -958,10 +917,17 @@ export function initCase02() {
           SoundEngine.stopRinging();
           SoundEngine.stopVoice();
           SoundEngine.stopTensionAmbience();
+          SoundEngine.stopSfx();
         } else if (document.getElementById("verdictScreen").classList.contains("open")) {
-          SoundEngine.startTensionAmbience();
+          SoundEngine.startAnswerMusic();
+        } else if (document.getElementById("introScreen").classList.contains("hidden")) {
+          if (document.getElementById("finalReportMask").classList.contains("open") || document.getElementById("endingScreen").classList.contains("open")) {
+            SoundEngine.startEndingMusic();
+          } else {
+            SoundEngine.startInvestigationMusic();
+          }
         } else {
-          SoundEngine.startInvestigationMusic();
+          SoundEngine.startIntroMusic();
         }
         document.getElementById("btnSoundIntro").textContent = `ÂM THANH: ${SoundEngine.enabled ? "BẬT" : "TẮT"}`;
         document.getElementById("btnSoundHud").textContent = `Âm thanh: ${SoundEngine.enabled ? "Bật" : "Tắt"}`;
@@ -995,7 +961,6 @@ export function initCase02() {
       }
   
       function centerBoard() {
-        SoundEngine.startInvestigationMusic();
         const r = boardViewport.getBoundingClientRect();
         if (!r.width || !r.height) return;
         const fit = Math.min((r.width - 280) / 1450, (r.height - 60) / 860);
@@ -1241,7 +1206,6 @@ export function initCase02() {
               <div class="ev-doc-mini">
                 <div class="ev-doc-mini-head">${ev.code}</div>
                 <div>${ev.title}</div>
-                <div class="ev-doc-mini-seal">ĐÃ KÝ</div>
               </div>
             `;
           }
@@ -1331,7 +1295,7 @@ export function initCase02() {
         }
       }
   
-      /* ================= LIGHTBOX VIEWER (WITH 250% FORENSIC LOUPE) ================= */
+      /* ================= LIGHTBOX VIEWER ================= */
       const lightboxMask = document.getElementById("lightboxMask");
       const lbTabs = document.getElementById("lbTabs");
       const lbBody = document.getElementById("lbBody");
@@ -1360,7 +1324,7 @@ export function initCase02() {
             </div>
             <div class="sig-grid">
               <div><strong>Cán bộ xác minh</strong><div style="margin-top:26px;font-weight:700;">Đại úy Nguyễn Thành Long</div></div>
-              <div><strong>Chỉ huy Tổ điều tra</strong><br/><span class="stamp-circle">ĐÃ XÁC MINH · HS-02</span><div style="margin-top:10px;font-weight:700;">Thượng úy Lê Đăng Khoa</div></div>
+              <div><strong>Chỉ huy Tổ điều tra</strong><div style="margin-top:26px;font-weight:700;">Thượng úy Lê Đăng Khoa</div></div>
             </div>
           </div>
         `;
@@ -1375,7 +1339,7 @@ export function initCase02() {
         }
         SoundEngine.playFoley("paper");
         document.getElementById("lbTitle").textContent = `${ev.code} · ${ev.title}`;
-        document.getElementById("lbSub").textContent = "BẤM ESC HOẶC NỀN TỐI ĐỂ ĐÓNG · RÊ CHUỘT LÊN ẢNH ĐỂ SOI KÍNH LÚP 250%";
+        document.getElementById("lbSub").textContent = "BẤM ESC HOẶC NỀN TỐI ĐỂ ĐÓNG";
   
         lbTabs.innerHTML = "";
         const folder = parentFolder || findFolderForEvidence(ev.id);
@@ -1415,7 +1379,6 @@ export function initCase02() {
             </div>
             <div class="photo-showcase-cap">
               <div><strong>${code}:</strong> ${caption}</div>
-              <div style="color:#b52419;font-weight:700;">🔍 RÊ CHUỘT ĐỂ SOI VI VẾT 250%</div>
             </div>
           </div>
         `;
@@ -1454,7 +1417,7 @@ export function initCase02() {
             ${bodyHTML}
             <div class="sig-grid">
               <div><strong>${sig1Role}</strong><div style="margin-top:26px;font-weight:700;">${sig1Name}</div></div>
-              <div><strong>${sig2Role}</strong><br/><span class="stamp-circle">ĐÃ ĐÓNG DẤU · HS-02</span><div style="margin-top:10px;font-weight:700;">${sig2Name}</div></div>
+              <div><strong>${sig2Role}</strong><div style="margin-top:26px;font-weight:700;">${sig2Name}</div></div>
             </div>
           </div>
         `;
@@ -1469,9 +1432,9 @@ export function initCase02() {
               <div><span>CÔNG AN TỈNH LÂM ĐỒNG</span><br/><strong>TỔ ĐIỀU TRA HÌNH SỰ</strong><div class="nat-line"></div></div>
               <div><strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><br/><span>Độc lập - Tự do - Hạnh phúc</span><div class="nat-line"></div></div>
             </div>
-            <div class="doc-h1">BIÊN BẢN GHI LỜI KHAI NGƯỜI LIÊN QUAN</div>
-            <div class="doc-ref">Số: 08/BB-LK · Lập hồi 01:15 ngày 22/04/2025 · Bấm vào câu gạch nét đứt để bác bỏ</div>
-            <p><strong>Người khai:</strong> Phạm Ngọc Bích · Sinh năm: 1977 · Nghề nghiệp: Bác sĩ nội khoa.</p>
+            <div class="doc-h1">BIÊN BẢN GHI LỜI KHAI</div>
+            <div class="doc-ref">Số: 03/BB-LK · Lập hồi 01:15 ngày 22/04/2025 · Người khai riêng: BS. Phạm Ngọc Bích</div>
+            <p><strong>Người khai:</strong> Phạm Ngọc Bích · Sinh năm: 1977 · Nghề nghiệp: Bác sĩ nội khoa · Bác sĩ điều trị riêng.</p>
             <p>"Tối 21/04/2025 tôi ở lại biệt thự đồi thông để theo dõi huyết áp cho anh Triết.
               <span class="claim-highlight ${c1 ? "busted" : ""}" data-bust="bich_c1">Lúc 22:02 tôi chỉ pha ấm trà hoa cúc thảo mộc thông thường để anh Triết dễ ngủ, tuyệt đối không bỏ bất kỳ viên thuốc ngủ nào vào ấm trà.</span>
             </p>
@@ -1479,8 +1442,8 @@ export function initCase02() {
               <span class="claim-highlight ${c2 ? "busted" : ""}" data-bust="bich_c2">Suốt đêm mưa bão tôi không hề bước chân xuống cầu thang tầng hầm hay chạm vào máy phát điện dự phòng.</span>"
             </p>
             <div class="sig-grid">
-              <div><strong>Người khai ký tên</strong><div style="margin-top:26px;font-weight:700;">Phạm Ngọc Bích</div></div>
-              <div><strong>Điều tra viên ghi biên bản</strong><br/><span class="stamp-circle">CÔNG AN LÂM ĐỒNG</span><div style="margin-top:10px;font-weight:700;">Thượng úy Lê Đăng Khoa</div></div>
+              <div><strong>Người khai</strong><div style="margin-top:26px;font-weight:700;">Phạm Ngọc Bích</div></div>
+              <div><strong>Điều tra viên ghi biên bản</strong><div style="margin-top:26px;font-weight:700;">Thượng úy Lê Đăng Khoa</div></div>
             </div>
           </div>
         `;
@@ -1505,7 +1468,7 @@ export function initCase02() {
             time: "2025-04-21 23:15:10",
             imgKey: "cam_hallway",
             alert: false,
-            note: "Đặng Hoàng Nam gõ cửa thư phòng tầng 2 gọi nạn nhân nhưng cửa chốt trong."
+            note: "Một người đến gõ cửa thư phòng; không có phản hồi từ bên trong."
           },
           {
             id: "cam2",
@@ -1513,7 +1476,7 @@ export function initCase02() {
             time: "2025-04-21 21:48:20",
             imgKey: "cam_basement",
             alert: false,
-            note: "Quản gia Trần Gia Bảo châm dầu diesel cho máy phát điện dự phòng rồi khóa hầm."
+            note: "Một người thao tác tại máy phát điện dự phòng trong tầng hầm."
           },
           {
             id: "cam3",
@@ -1521,7 +1484,7 @@ export function initCase02() {
             time: "2025-04-21 22:36:45",
             imgKey: "cam_stairs",
             alert: true,
-            note: "CẢNH BÁO: BS. Phạm Ngọc Bích đeo găng tay ôm ống dẫn khí nhôm bạc đi xuống hầm!"
+            note: "Một người đeo găng tay ôm ống dẫn khí nhôm bạc đi xuống hầm."
           },
           {
             id: "cam4",
@@ -1529,7 +1492,7 @@ export function initCase02() {
             time: "2025-04-21 22:02:14",
             imgKey: "cam_tea",
             alert: true,
-            note: "CẢNH BÁO: BS. Phạm Ngọc Bích đổ bột từ lọ thuốc kê đơn vào ấm trà tử sa!"
+            note: "Một người mặc blouse trắng đổ bột trắng từ một lọ vào ấm trà tử sa."
           }
         ];
   
@@ -1558,12 +1521,12 @@ export function initCase02() {
           mainPane.innerHTML = `
             <div style="margin-bottom:10px;color:#38bdf8;">NHẬT KÝ SỰ KIỆN PHÁT HIỆN CHUYỂN ĐỘNG ĐÊM 21/04/2025</div>
             <table class="nvr-log-table">
-              <thead><tr><th>STT</th><th>Kênh</th><th>Thời gian</th><th>Mô tả trích xuất pháp y</th></tr></thead>
+              <thead><tr><th>STT</th><th>Kênh</th><th>Thời gian</th><th>Mô tả hình ảnh / sự kiện</th></tr></thead>
               <tbody>
-                <tr><td>1</td><td>Kênh 2 · Tầng hầm</td><td>21:48:20</td><td>Trần Gia Bảo châm dầu máy phát điện, tay không, rời hầm lúc 21:54:10.</td></tr>
-                <tr style="background:rgba(239,68,68,0.12);"><td>2</td><td style="color:#f87171;">Kênh 4 · Phòng trà</td><td>22:02:14</td><td><strong>BS. Phạm Ngọc Bích</strong> mặc blouse trắng dốc lọ thuốc RX 100 mg vào ấm trà tử sa.</td></tr>
-                <tr style="background:rgba(239,68,68,0.12);"><td>3</td><td style="color:#f87171;">Kênh 3 · Cầu thang hầm</td><td>22:36:45</td><td><strong>BS. Phạm Ngọc Bích</strong> đeo găng tay y tế ôm ống dẫn khí nhôm bạc xuống hầm đấu vào cổ xả máy phát điện.</td></tr>
-                <tr><td>4</td><td>Kênh 1 · Hành lang T2</td><td>23:15:10</td><td>Đặng Hoàng Nam gõ cửa thư phòng tầng 2 không có phản hồi.</td></tr>
+                <tr><td>1</td><td>Kênh 2 · Tầng hầm</td><td>21:48:20</td><td>Một người châm dầu cho máy phát điện; rời hầm lúc 21:54:10.</td></tr>
+                <tr style="background:rgba(239,68,68,0.12);"><td>2</td><td style="color:#f87171;">Kênh 4 · Phòng trà</td><td>22:02:14</td><td>Một người mặc blouse trắng đổ bột trắng từ một lọ vào ấm trà tử sa.</td></tr>
+                <tr style="background:rgba(239,68,68,0.12);"><td>3</td><td style="color:#f87171;">Kênh 3 · Cầu thang hầm</td><td>22:36:45</td><td>Một người đeo găng tay ôm ống dẫn khí nhôm bạc xuống hầm, kết nối vào cổ xả máy phát điện.</td></tr>
+                <tr><td>4</td><td>Kênh 1 · Hành lang T2</td><td>23:15:10</td><td>Một người gõ cửa thư phòng; không có phản hồi.</td></tr>
               </tbody>
             </table>
           `;
@@ -1609,27 +1572,27 @@ export function initCase02() {
       function renderSocialViewer(tabIdx = 0) {
         const threads = [
           {
-            tabLabel: "Zalo · BS. Phạm Ngọc Bích",
+            tabLabel: "Zalo · @bich.doctor",
             platform: "zalo",
-            contactName: "Ông Đặng Minh Triết (Chủ tịch)",
-            contactSub: "Truy cập 4 giờ trước · Trích xuất UFED",
-            avatarKey: "char_triet",
+            contactName: "@minhtriet.villa",
+            contactSub: "Zalo · trích xuất UFED",
+            avatarKey: null,
             messages: [
-              { me: false, text: "Cô Bích thu xếp sáng mai 08:00 có mặt tại thư phòng bàn giao lại toàn bộ sổ sách và con dấu Quỹ từ thiện Đồi Thông 45 tỷ.", time: "19:40 · 21/04" },
-              { me: true, text: "Dạ anh Triết, tối nay mưa lớn em ở lại biệt thự kiểm tra huyết áp cho anh rồi sáng mai em bàn giao đầy đủ ạ.", time: "19:44 · 21/04" },
-              { me: false, text: "Tôi đã kiểm tra xong các hợp đồng mua thiết bị y tế khống 6,2 tỷ. Tôi đang viết lại di chúc hủy toàn bộ quyền quản lý của cô.", time: "19:48 · 21/04" }
+              { me: false, text: "@bich.doctor thu xếp sáng mai 08:00 có mặt tại thư phòng bàn giao lại toàn bộ sổ sách và con dấu Quỹ từ thiện Đồi Thông 45 tỷ.", time: "19:40 · 21/04" },
+              { me: true, text: "@minhtriet.villa tối nay mưa lớn tôi ở lại biệt thự kiểm tra huyết áp rồi sáng mai bàn giao đầy đủ.", time: "19:44 · 21/04" },
+              { me: false, text: "Tôi đã kiểm tra xong các hợp đồng mua thiết bị y tế khống 6,2 tỷ. Tôi đang viết lại di chúc hủy toàn bộ quyền quản lý của bạn.", time: "19:48 · 21/04" }
             ]
           },
           {
-            tabLabel: "Facebook Messenger · Hoàng Nam & Thanh Thảo",
+            tabLabel: "Facebook Messenger · @hoangnam.ceo",
             platform: "fb",
-            contactName: "Vũ Thanh Thảo (Vợ)",
-            contactSub: "Đang hoạt động · Messenger",
-            avatarKey: "char_thao",
+            contactName: "@thanhthao.ka",
+            contactSub: "Messenger · trích xuất",
+            avatarKey: null,
             messages: [
-              { me: true, text: "Em hâm nóng nồi cháo gà dưới bếp nhé, anh lên phòng lấy tập hồ sơ rồi xuống ăn cùng em.", time: "21:58" },
-              { me: false, text: "Dạ anh xuống nhanh nhé. Nãy em thấy bác sĩ Bích xách túi y tế lên pha trà cho bố, mặt bác sĩ căng thẳng lắm.", time: "22:05" },
-              { me: false, text: "Ơ lạ thật, nãy em đi ngang hành lang thấy bác sĩ Bích mở cửa đi xuống phía cầu thang tầng hầm làm gì ấy.", time: "22:38" }
+              { me: true, text: "Hâm nóng nồi cháo gà dưới bếp nhé, lên phòng lấy tập hồ sơ rồi xuống ăn cùng nhau.", time: "21:58" },
+              { me: false, text: "Xuống nhanh nhé. Nãy thấy @bich.doctor xách túi y tế lên pha trà, mặt căng thẳng lắm.", time: "22:05" },
+              { me: false, text: "Ơ lạ thật, nãy đi ngang hành lang thấy @bich.doctor mở cửa đi xuống phía cầu thang tầng hầm.", time: "22:38" }
             ]
           }
         ];
@@ -1803,7 +1766,7 @@ export function initCase02() {
         const bigText = document.getElementById("verifyBigText");
   
         document.getElementById("verifyKicker").textContent = `BÁO CÁO CHẶNG ${state.stage}`;
-        bigText.textContent = "ĐANG ĐỐI CHIẾU HỒ SƠ...";
+        bigText.textContent = "ĐANG ĐỐI CHIẾU HỒ SƠ";
         fill.style.width = "0%";
         badge.style.display = "none";
         badge.classList.remove("wrong");
@@ -1832,7 +1795,7 @@ export function initCase02() {
                   state.stage += 1;
                   renderBoard();
                 } else {
-                  openFinalConclusionReport();
+                  openEndingScreen();
                 }
               }, 1350);
             } else {
@@ -1850,6 +1813,32 @@ export function initCase02() {
         }, 95);
       });
   
+      function openEndingScreen() {
+        const endingScreen = document.getElementById("endingScreen");
+        const hintsUsed = [1, 2, 3].filter(k => state.hintsUsed[k]).length;
+
+        document.getElementById("endingScore").textContent = state.score;
+        document.getElementById("endingStage").textContent = `${state.stage} / 3`;
+        document.getElementById("endingHints").textContent = `${hintsUsed} / 3`;
+        document.getElementById("endingKicker").textContent = "PHÁ ÁN THÀNH CÔNG";
+        document.getElementById("endingCulprit").textContent = "BS. Phạm Ngọc Bích";
+        document.getElementById("endingOutcome").textContent = "Đề nghị truy tố bị can";
+
+        document.getElementById("verdictScreen").classList.remove("open");
+        document.getElementById("verifyOverlay").classList.remove("open");
+        endingScreen.classList.add("open");
+        endingScreen.setAttribute("aria-hidden", "false");
+        SoundEngine.startEndingMusic();
+      }
+
+      function closeEndingScreen() {
+        const endingScreen = document.getElementById("endingScreen");
+        endingScreen.classList.remove("open");
+        endingScreen.setAttribute("aria-hidden", "true");
+        SoundEngine.stopMusic();
+        SoundEngine.stopVoice();
+      }
+
       function openFinalConclusionReport() {
         const officer = SoundEngine.gender === "male" ? "Thượng úy Lê Đăng Khoa" : "Thượng úy Trần Mai Linh";
         document.getElementById("finalReportPrint").innerHTML = `
@@ -1869,10 +1858,13 @@ export function initCase02() {
           </ul>
           <div class="sig-grid">
             <div><strong>Điều tra viên thụ lý</strong><div style="margin-top:26px;font-weight:700;">Cán bộ trực ban HS-02</div></div>
-            <div><strong>Tổ trưởng Tổ điều tra</strong><br/><span class="stamp-circle">ĐỀ NGHỊ KHỞI TỐ BỊ CAN</span><div style="margin-top:10px;font-weight:700;">${officer}</div></div>
+            <div><strong>Tổ trưởng Tổ điều tra</strong><div style="margin-top:26px;font-weight:700;">${officer}</div></div>
           </div>
         `;
         document.getElementById("finalReportMask").classList.add("open");
+        document.getElementById("endingScreen").classList.remove("open");
+        document.getElementById("endingScreen").setAttribute("aria-hidden", "true");
+        if (SoundEngine.musicScene !== "ending") SoundEngine.startEndingMusic();
       }
   
       /* ================= CONTROLS & KEYBOARD ================= */
@@ -1891,18 +1883,34 @@ export function initCase02() {
         showToast("Đã gỡ toàn bộ chỉ đỏ");
       });
   
+      document.getElementById("btnEndingReport").addEventListener("click", () => {
+        openFinalConclusionReport();
+      });
+      document.getElementById("btnEndingClose").addEventListener("click", closeEndingScreen);
+      document.getElementById("btnEndingReplay").addEventListener("click", () => window.location.reload());
+
       document.getElementById("btnCloseLightbox").addEventListener("click", () => lightboxMask.classList.remove("open"));
       lightboxMask.addEventListener("click", e => {
         if (e.target === lightboxMask) lightboxMask.classList.remove("open");
       });
       document.getElementById("btnCloseFinalReport").addEventListener("click", () => {
         document.getElementById("finalReportMask").classList.remove("open");
+        SoundEngine.stopMusic();
+        SoundEngine.stopSfx();
       });
-  
+
       window.addEventListener("keydown", e => {
         if (e.key === "Escape") {
           lightboxMask.classList.remove("open");
-          document.getElementById("finalReportMask").classList.remove("open");
+          if (document.getElementById("endingScreen").classList.contains("open")) {
+            closeEndingScreen();
+          }
+          if (document.getElementById("finalReportMask").classList.contains("open")) {
+            document.getElementById("finalReportMask").classList.remove("open");
+            document.getElementById("finalReportMask").setAttribute("aria-hidden", "true");
+            SoundEngine.stopMusic();
+            SoundEngine.stopSfx();
+          }
         }
       });
   
@@ -1918,10 +1926,12 @@ export function initCase02() {
       renderBoard();
       centerBoard();
       runBootLoader();
+      SoundEngine.startIntroMusic();
 
       return () => {
         SoundEngine.stopVoice();
         SoundEngine.stopMusic();
+        SoundEngine.stopSfx();
         SoundEngine.stopRinging();
         SoundEngine.stopTensionAmbience();
         clearInterval(typewriterTimer);

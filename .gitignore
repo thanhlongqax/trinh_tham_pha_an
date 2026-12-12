@@ -30,6 +30,7 @@ npm-cache/
 # Build & test
 build/
 coverage/
+public/music/
 test-results/
 playwright-report/
 *.tsbuildinfo

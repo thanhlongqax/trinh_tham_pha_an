@@ -1,13 +1,16 @@
 import { Buffer } from 'node:buffer';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 
+const execFileAsync = promisify(execFile);
 const UPSTREAM_URL = 'https://translate.googleapis.com/translate_tts';
 const CACHE_LIMIT = 100;
 const audioCache = new Map();
 
-async function synthesizeVietnamese(text) {
-  const cached = audioCache.get(text);
-  if (cached) return cached;
-
+async function synthesizeCloudVietnamese(text) {
   const upstreamUrl = new URL(UPSTREAM_URL);
   upstreamUrl.searchParams.set('ie', 'UTF-8');
   upstreamUrl.searchParams.set('client', 'gtx');
@@ -20,28 +23,57 @@ async function synthesizeVietnamese(text) {
       'User-Agent': 'Mozilla/5.0',
       'Accept-Language': 'vi-VN,vi;q=0.9',
     },
+    signal: AbortSignal.timeout(8000),
   });
 
   const contentType = response.headers.get('content-type') || '';
   if (!response.ok || (!contentType.includes('audio') && !contentType.includes('mpeg'))) {
-    const error = new Error(`Vietnamese TTS upstream returned ${response.status} ${contentType || 'unknown content type'}`);
-    error.statusCode = 502;
-    throw error;
+    throw new Error(`Vietnamese TTS upstream returned ${response.status} ${contentType || 'unknown content type'}`);
   }
 
   const audio = Buffer.from(await response.arrayBuffer());
-  if (!audio.length) {
-    const error = new Error('Vietnamese TTS upstream returned empty audio');
-    error.statusCode = 502;
-    throw error;
+  if (!audio.length) throw new Error('Vietnamese TTS upstream returned empty audio');
+  return { audio, contentType: 'audio/mpeg' };
+}
+
+async function synthesizeOfflineVietnamese(text) {
+  const tempDir = await mkdtemp(join(tmpdir(), 'vietnamese-tts-'));
+  try {
+    const outputPath = join(tempDir, 'voice.wav');
+    await execFileAsync('espeak-ng', ['-v', 'vi', '-s', '150', '-w', outputPath, text], { timeout: 20000 });
+    const audio = await readFile(outputPath);
+    if (!audio.length) throw new Error('Offline Vietnamese TTS returned empty audio');
+    return { audio, contentType: 'audio/wav' };
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function synthesizeVietnamese(text) {
+  const cached = audioCache.get(text);
+  if (cached) return cached;
+
+  let result;
+  try {
+    result = await synthesizeCloudVietnamese(text);
+  } catch (cloudError) {
+    console.warn('[vietnamese-tts] Cloud TTS unavailable; using offline vi-VN fallback.', cloudError.message);
+    try {
+      result = await synthesizeOfflineVietnamese(text);
+    } catch (offlineError) {
+      const error = new Error(`Cloud TTS failed: ${cloudError.message}; offline TTS failed: ${offlineError.message}`);
+      error.statusCode = 502;
+      error.cause = offlineError;
+      throw error;
+    }
   }
 
   if (audioCache.size >= CACHE_LIMIT) audioCache.delete(audioCache.keys().next().value);
-  audioCache.set(text, audio);
-  return audio;
+  audioCache.set(text, result);
+  return result;
 }
 
-function createVietnameseTtsMiddleware() {
+export function createVietnameseTtsMiddleware() {
   return async (req, res) => {
     try {
       const requestUrl = new URL(req.url || '', 'http://localhost');
@@ -53,13 +85,13 @@ function createVietnameseTtsMiddleware() {
         return;
       }
 
-      const audio = await synthesizeVietnamese(text);
+      const result = await synthesizeVietnamese(text);
       res.statusCode = 200;
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('Content-Length', String(audio.length));
+      res.setHeader('Content-Type', result.contentType);
+      res.setHeader('Content-Length', String(result.audio.length));
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.end(audio);
+      res.end(result.audio);
     } catch (error) {
       console.error('[vietnamese-tts]', error);
       res.statusCode = error.statusCode || 502;

@@ -1,0 +1,59 @@
+/* Hồ sơ số 03 · bổ sung trên khung giao diện chung, không ảnh hưởng Hồ sơ số 02. */
+.case3-intro { background-position: center; }
+
+.case3-call-panel {
+  max-width: 850px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 30px 34px;
+  background: rgba(12, 11, 10, 0.9);
+  border-left: 3px solid var(--red-bright);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.52);
+}
+
+.case3-call-panel .call-stamp { margin-bottom: 14px; }
+.case3-call-panel .call-speaker { margin-bottom: 12px; }
+
+.case3-intro-title {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 4vw, 3.4rem);
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  line-height: 1.03;
+  color: var(--cream);
+  text-transform: uppercase;
+}
+
+.case3-intro-copy {
+  margin: 0;
+  max-width: 760px;
+  color: var(--cream);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  line-height: 1.72;
+}
+
+.case3-call-transcript {
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 14px;
+  padding-right: 5px;
+}
+
+.case3-workspace { background: inherit; }
+
+.case3-board {
+  background-image:
+    radial-gradient(ellipse at 45% 42%, rgba(255, 246, 225, 0.2) 0%, rgba(86, 58, 28, 0.34) 100%),
+    radial-gradient(rgba(74, 48, 22, 0.22) 1px, transparent 1px),
+    radial-gradient(rgba(255, 244, 218, 0.26) 1px, transparent 1px);
+}
+
+#btnCatalog { text-decoration: none; white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .case3-call-panel { padding: 22px; }
+  .case3-intro-copy { font-size: 0.82rem; }
+}

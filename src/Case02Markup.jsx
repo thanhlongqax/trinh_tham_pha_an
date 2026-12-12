@@ -1,3 +1,5 @@
+import EndingScreen from './EndingScreen.jsx';
+
 /* Markup tách nguyên trạng từ ho_so_vu_an_02.html để giữ layout, id và class CSS. */
 export default function Case02Markup() {
   return (
@@ -10,7 +12,7 @@ export default function Case02Markup() {
             <div className="boot-bar-fill" id="bootBarFill"></div>
           </div>
           <div className="boot-meta">
-            <span id="bootStatusText">ĐANG NẠP BÚT LỤC HIỆN TRƯỜNG...</span>
+            <span id="bootStatusText">ĐANG NẠP BÚT LỤC HIỆN TRƯỜNG</span>
             <span id="bootPctText">0%</span>
           </div>
         </div>
@@ -18,7 +20,7 @@ export default function Case02Markup() {
     
       
       <section className="intro-screen" id="introScreen">
-        <img className="intro-bg" id="introBgImg" src="bg2_villa_2.png" alt="Biệt thự đồi thông đêm mưa bão" />
+        <img className="intro-bg" id="introBgImg" src="/case2/bg2_villa_2.png" alt="Biệt thự đồi thông đêm mưa bão" />
         <div className="intro-vignette"></div>
     
         <div className="intro-topbar">
@@ -154,7 +156,7 @@ export default function Case02Markup() {
           <div className="lb-header">
             <div>
               <div className="lb-title" id="lbTitle">TÀI LIỆU CHUYÊN ÁN</div>
-              <div className="lb-sub" id="lbSub">BẤM ESC HOẶC NỀN TỐI ĐỂ ĐÓNG · RÊ CHUỘT LÊN ẢNH ĐỂ SOI KÍNH LÚP 250%</div>
+              <div className="lb-sub" id="lbSub">BẤM ESC HOẶC NỀN TỐI ĐỂ ĐÓNG</div>
             </div>
             <button className="hud-ghost-btn" id="btnCloseLightbox">ĐÓNG · ESC</button>
           </div>
@@ -195,7 +197,7 @@ export default function Case02Markup() {
       
       <div className="verify-overlay" id="verifyOverlay">
         <div className="verify-kicker" id="verifyKicker">BÁO CÁO CHẶNG 1</div>
-        <div className="verify-big-text" id="verifyBigText">ĐANG ĐỐI CHIẾU HỒ SƠ...</div>
+        <div className="verify-big-text" id="verifyBigText">ĐANG ĐỐI CHIẾU HỒ SƠ</div>
         <div className="verify-line-track">
           <div className="verify-line-fill" id="verifyLineFill"></div>
         </div>
@@ -203,6 +205,8 @@ export default function Case02Markup() {
       </div>
     
       
+      <EndingScreen />
+
       <div className="lightbox-mask" id="finalReportMask">
         <div className="lightbox-shell">
           <div className="lb-header">
